@@ -30,6 +30,9 @@ export default function TUIScreen({ onExitInteractive }: Props) {
   const historyRef = useRef<string[]>([])
   const historyIndexRef = useRef(0)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const activeRequest = useRef<AbortController | null>(null)
+
+  useEffect(() => () => activeRequest.current?.abort(), [])
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -49,12 +52,12 @@ export default function TUIScreen({ onExitInteractive }: Props) {
     setMessages(prev => [...prev, { ...msg, id: nextId() }])
   }, [])
 
-  const paletteCommands = useMemo(() => (
-    input.startsWith('/')
-      ? ALL_COMMANDS.filter(command => command.name.startsWith(input.slice(1).toLowerCase()))
-      : []
-  ), [input])
-  const showPalette = terminalStatus === 'ready' && input.startsWith('/') && paletteCommands.length > 0
+  const paletteCommands = useMemo(() => {
+    if (!input.startsWith('/')) return []
+    const query = input.slice(1).toLowerCase()
+    return ALL_COMMANDS.filter(command => command.name.startsWith(query))
+  }, [input])
+  const showPalette = terminalStatus === 'ready' && paletteCommands.length > 0
 
   const handleSubmit = useCallback(async () => {
     const selectedCommand = showPalette ? paletteCommands[paletteIndex] : undefined
@@ -94,6 +97,8 @@ export default function TUIScreen({ onExitInteractive }: Props) {
     setTerminalStatus('thinking')
     const streamingId = nextId()
     setMessages(prev => [...prev, { id: streamingId, role: 'assistant', content: '', isStreaming: true }])
+    const request = new AbortController()
+    activeRequest.current = request
 
     try {
       // Build conversation history from messages state
@@ -106,6 +111,7 @@ export default function TUIScreen({ onExitInteractive }: Props) {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: request.signal,
         body: JSON.stringify({
           messages: chatHistory,
         }),
@@ -134,14 +140,17 @@ export default function TUIScreen({ onExitInteractive }: Props) {
         prev.map(m => m.id === streamingId ? { ...m, isStreaming: false } : m)
       )
     } catch {
-      setMessages(prev =>
-        prev.map(m => m.id === streamingId
-          ? { ...m, content: 'Error reaching AI. Please try again.', isStreaming: false }
-          : m
+      if (!request.signal.aborted) {
+        setMessages(prev =>
+          prev.map(m => m.id === streamingId
+            ? { ...m, content: 'Error reaching AI. Please try again.', isStreaming: false }
+            : m
+          )
         )
-      )
+      }
     } finally {
-      setTerminalStatus('ready')
+      activeRequest.current = null
+      if (!request.signal.aborted) setTerminalStatus('ready')
     }
   }, [appendMessage, input, messages, paletteCommands, paletteIndex, showPalette])
 
@@ -185,7 +194,6 @@ export default function TUIScreen({ onExitInteractive }: Props) {
     setPaletteIndex(0)
   }
 
-  const paletteQuery = showPalette ? input.slice(1) : ''
   const isBusy = terminalStatus !== 'ready'
 
   return (
@@ -211,7 +219,7 @@ export default function TUIScreen({ onExitInteractive }: Props) {
         <div className="relative">
           {showPalette && (
             <CommandPalette
-              query={paletteQuery}
+              commands={paletteCommands}
               onSelect={handleCommandSelect}
               activeIndex={paletteIndex}
               onActiveChange={setPaletteIndex}

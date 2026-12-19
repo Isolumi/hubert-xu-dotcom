@@ -12,21 +12,23 @@ export function getPointerGlow(distance: number, radius: number): number {
 export function stepLife(grid: LifeGrid): LifeGrid {
   const rows = grid.length
   const columns = grid[0]?.length ?? 0
-  const next = Array.from({ length: rows }, () => Array<number>(columns).fill(0))
+  const next = Array.from({ length: rows }, () => new Array<number>(columns))
 
   for (let y = 0; y < rows; y += 1) {
-    for (let x = 0; x < columns; x += 1) {
-      let neighbors = 0
-      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
-        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
-          if (offsetX === 0 && offsetY === 0) continue
-          neighbors += grid[y + offsetY]?.[x + offsetX] ?? 0
-        }
-      }
+    const above = grid[y - 1]
+    const current = grid[y]
+    const below = grid[y + 1]
+    const nextRow = next[y]
 
-      next[y][x] = grid[y][x] === 1
-        ? Number(neighbors === 2 || neighbors === 3)
-        : Number(neighbors === 3)
+    for (let x = 0; x < columns; x += 1) {
+      const left = x - 1
+      const right = x + 1
+      const neighbors =
+        (above?.[left] ?? 0) + (above?.[x] ?? 0) + (above?.[right] ?? 0) +
+        (current[left] ?? 0) + (current[right] ?? 0) +
+        (below?.[left] ?? 0) + (below?.[x] ?? 0) + (below?.[right] ?? 0)
+
+      nextRow[x] = Number(neighbors === 3 || (current[x] === 1 && neighbors === 2))
     }
   }
 

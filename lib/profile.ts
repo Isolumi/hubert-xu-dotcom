@@ -1,3 +1,5 @@
+import { projects } from './projects'
+
 export const profile = {
   name: 'Hubert Xu',
   hostname: 'hubert-xu.com',
@@ -48,18 +50,7 @@ export const profile = {
     x: 'https://x.com/Isolumi',
     email: 'hubertx98@gmail.com',
   },
-  projects: [
-    {
-      name: 'npm (Open Source Contributor)',
-      description: 'Fixed a critical prerelease vulnerability resolution bug in metavuln-calculator used by npm audit',
-      url: 'https://github.com/npm/metavuln-calculator/pull/166',
-    },
-    {
-      name: 'MiniLLM',
-      description: 'LLM serving engine with paged KV caching, speculative decoding, and Triton FlashAttention kernels',
-      url: 'https://github.com/Isolumi/MiniLLM',
-    },
-  ],
+  projects: Object.values(projects),
   bio: `Hello! I'm Hubert. I'm a CS student at the University of Toronto. I've worked at Amazon and MedMe Health, and I'm currently the president of UofTHacks! I spend most of my time building or playing basketball :3`,
   resumeHighlights: {
     experience: [

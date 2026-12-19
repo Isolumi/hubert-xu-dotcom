@@ -39,11 +39,12 @@ export async function POST(req: Request) {
 
     const stream = new ReadableStream({
       async start(controller) {
+        const encoder = new TextEncoder()
         try {
           for await (const chunk of result.stream) {
             const text = chunk.text()
             if (text) {
-              controller.enqueue(new TextEncoder().encode(text))
+              controller.enqueue(encoder.encode(text))
             }
           }
           controller.close()

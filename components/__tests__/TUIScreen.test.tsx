@@ -23,14 +23,19 @@ describe('TUIScreen', () => {
     expect(input).toHaveValue('/about')
   })
 
-  it('completes slash commands with Tab', () => {
+  it('filters slash suggestions and lets visitors select them by keyboard or click', () => {
     render(<TUIScreen onExitInteractive={jest.fn()} />)
     const input = screen.getByRole('textbox')
 
     fireEvent.change(input, { target: { value: '/re' } })
+    expect(screen.getByRole('option', { name: /resume/i })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /about/i })).not.toBeInTheDocument()
     fireEvent.keyDown(input, { key: 'Tab' })
 
     expect(input).toHaveValue('/resume')
+    fireEvent.change(input, { target: { value: '/pro' } })
+    fireEvent.click(screen.getByRole('option', { name: /projects/i }))
+    expect(input).toHaveValue('/projects')
   })
 
   it('clears terminal output with Control+L', () => {

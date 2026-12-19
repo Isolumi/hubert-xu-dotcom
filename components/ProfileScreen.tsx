@@ -1,33 +1,160 @@
 'use client'
 
+import * as Slider from '@radix-ui/react-slider'
+import { animate, motionValue } from 'motion'
 import Image from 'next/image'
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react'
+import Link from 'next/link'
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import GameOfLife from '@/components/GameOfLife'
+import GoldenDots from '@/components/GoldenDots'
 import OrbCharacter from '@/components/OrbCharacter'
 import { profile } from '@/lib/profile'
 import styles from './ProfileScreen.module.css'
 
 type Props = {
+  animateEntrance?: boolean
   onEnterInteractive: () => void
 }
 
-const CELL_SIZES = { small: 8, normal: 12, large: 18 } as const
-const SPEEDS = { slow: 900, normal: 520, fast: 220 } as const
-const GLOWS = { low: 0.55, normal: 1, bright: 1.5 } as const
+const PROFILE_LINKS = [
+  { label: 'GitHub', href: profile.links.github, icon: 'github', newTab: true },
+  { label: 'LinkedIn', href: profile.links.linkedin, icon: 'linkedin', newTab: true },
+  { label: 'X', href: profile.links.x, icon: 'twitter-x', newTab: true },
+  { label: 'Résumé', href: '/Hubert_Xu_Resume.pdf', newTab: true },
+  { label: 'Contact', href: `mailto:${profile.links.email}`, newTab: false },
+]
 
-export default function ProfileScreen({ onEnterInteractive }: Props) {
-  const [cellSize, setCellSize] = useState<keyof typeof CELL_SIZES>('normal')
-  const [speed, setSpeed] = useState<keyof typeof SPEEDS>('normal')
-  const [glow, setGlow] = useState<keyof typeof GLOWS>('normal')
+const CELL_SIZES = [8, 12, 18]
+const STEP_DELAYS = [900, 520, 220]
+const GLOW_STRENGTHS = [0.55, 1, 1.5]
+const DOT_SIZES = [0.7, 1, 1.4]
+const DOT_SPEEDS = [0.6, 1, 1.6]
+
+type LifeSliderProps = {
+  id: string
+  label: string
+  value: number
+  options: readonly [string, string, string]
+  disabled?: boolean
+  describedBy?: string
+  reducedMotion: boolean
+  onChange: (value: number) => void
+}
+
+function LifeSlider({ id, label, value, options, disabled, describedBy, reducedMotion, onChange }: LifeSliderProps) {
+  const [dragPosition, setDragPosition] = useState<number | null>(null)
+  const pointerStartX = useRef<number | null>(null)
+  const thumbRef = useRef<HTMLSpanElement>(null)
+  const [thumbPosition] = useState(() => motionValue(value))
+  const currentPosition = dragPosition ?? value
+  const currentOption = options[Math.round(currentPosition)]
+
+  useEffect(() => {
+    const thumb = thumbRef.current
+    if (!thumb) return
+    const paint = (position: number) => { thumb.style.transform = `translateX(${position * 50}%)` }
+    paint(thumbPosition.get())
+    const unsubscribe = thumbPosition.on('change', paint)
+    return () => {
+      unsubscribe()
+      thumbPosition.stop()
+    }
+  }, [thumbPosition])
+
+  const settleAt = (position: number) => {
+    pointerStartX.current = null
+    thumbPosition.stop()
+    setDragPosition(null)
+    if (reducedMotion) thumbPosition.jump(position)
+    else animate(thumbPosition, position, { type: 'spring', stiffness: 520, damping: 41 })
+    onChange(position)
+  }
+
+  const moveByKey = (event: ReactKeyboardEvent<HTMLSpanElement>) => {
+    if (disabled) return
+    let next: number
+    switch (event.key) {
+      case 'Home':
+      case 'PageDown':
+        next = 0
+        break
+      case 'End':
+      case 'PageUp':
+        next = 2
+        break
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        next = Math.max(0, value - 1)
+        break
+      case 'ArrowRight':
+      case 'ArrowUp':
+        next = Math.min(2, value + 1)
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    settleAt(next)
+  }
+
+  return (
+    <div className={styles.lifeSettingRow}>
+      <span id={id}>{label}</span>
+      <span className={styles.lifeValue} aria-hidden="true">{currentOption}</span>
+      <Slider.Root
+        className={styles.lifeSlider}
+        value={[currentPosition]}
+        max={2}
+        step={0.01}
+        disabled={disabled}
+        onPointerDown={event => { pointerStartX.current = event.clientX }}
+        onPointerMove={event => {
+          const startX = pointerStartX.current
+          if (startX !== null && Math.abs(event.clientX - startX) >= 3) pointerStartX.current = null
+        }}
+        onPointerUp={() => { pointerStartX.current = null }}
+        onValueChange={([position]) => {
+          // Track taps glide to the committed stop. Only drags move the thumb directly.
+          if (pointerStartX.current === null) thumbPosition.jump(position)
+          setDragPosition(position === value ? null : position)
+        }}
+        onValueCommit={([position]) => settleAt(Math.round(position))}
+        onPointerCancel={() => settleAt(value)}
+        onKeyDown={moveByKey}
+      >
+        <Slider.Track className={styles.lifeSliderTrack}>
+          <span className={styles.lifeSliderTicks} aria-hidden="true"><i /><i /><i /></span>
+          <span ref={thumbRef} className={styles.lifeSliderHandle} aria-hidden="true" />
+        </Slider.Track>
+        <Slider.Thumb
+          className={styles.lifeSliderThumb}
+          aria-labelledby={id}
+          aria-valuetext={currentOption}
+          aria-describedby={describedBy}
+        />
+      </Slider.Root>
+    </div>
+  )
+}
+
+export default function ProfileScreen({ animateEntrance = false, onEnterInteractive }: Props) {
+  const [background, setBackground] = useState('Golden Dots')
+  const dots = background === 'Golden Dots'
+  const bioRef = useRef<HTMLDivElement>(null)
+  const [cellSize, setCellSize] = useState(1)
+  const [density, setDensity] = useState(1)
+  const [speed, setSpeed] = useState(1)
+  const [glow, setGlow] = useState(1)
   const [refresh, setRefresh] = useState(0)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(false)
   const settingsRef = useRef<HTMLDivElement>(null)
+  const settingsTriggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target
-      if (target instanceof Element && target.closest('a, button, input, textarea')) return
+      if (target instanceof Element && target.closest('a, button, input, textarea, select, [role="slider"]')) return
       if (event.key === '/' || event.key === 'Enter') onEnterInteractive()
     }
 
@@ -51,7 +178,9 @@ export default function ProfileScreen({ onEnterInteractive }: Props) {
       if (!settingsRef.current?.contains(event.target as Node)) setSettingsOpen(false)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSettingsOpen(false)
+      if (event.key !== 'Escape') return
+      if (settingsRef.current?.contains(document.activeElement)) settingsTriggerRef.current?.focus()
+      setSettingsOpen(false)
     }
 
     window.addEventListener('pointerdown', closeOnOutside)
@@ -63,26 +192,41 @@ export default function ProfileScreen({ onEnterInteractive }: Props) {
   }, [settingsOpen])
 
   return (
-    <section className={styles.screen} aria-labelledby="profile-name">
-      <GameOfLife
-        cellSize={CELL_SIZES[cellSize]}
-        stepDelay={SPEEDS[speed]}
-        glowStrength={GLOWS[glow]}
-        refresh={refresh}
-      />
+    <section className={animateEntrance ? `${styles.screen} ${styles.arrival}` : styles.screen} aria-labelledby="profile-name">
+      {dots ? (
+        <GoldenDots
+          bioRef={bioRef} density={density} size={DOT_SIZES[cellSize]} speed={DOT_SPEEDS[speed]}
+          glow={GLOW_STRENGTHS[glow]} refresh={refresh}
+        />
+      ) : (
+        <GameOfLife
+          cellSize={CELL_SIZES[cellSize]}
+          stepDelay={STEP_DELAYS[speed]}
+          glowStrength={GLOW_STRENGTHS[glow]}
+          refresh={refresh}
+        />
+      )}
 
       <div className={styles.profile}>
         <OrbCharacter />
 
-        <div className={styles.bio}>
+        <div className={styles.bio} ref={bioRef}>
           <div className={styles.identity}>
             <h1 id="profile-name">{profile.name}</h1>
             <nav className={styles.links} aria-label="Profile links">
-              <a href={profile.links.github} target="_blank" rel="noreferrer">GitHub</a>
-              <a href={profile.links.linkedin} target="_blank" rel="noreferrer">LinkedIn</a>
-              <a href={profile.links.x} target="_blank" rel="noreferrer">X</a>
-              <a href="/Hubert_Xu_Resume.pdf" target="_blank" rel="noreferrer">Résumé</a>
-              <a href={`mailto:${profile.links.email}`}>Email</a>
+              {PROFILE_LINKS.map(({ label, href, icon, newTab }) => (
+                <a
+                  key={label}
+                  href={href}
+                  target={newTab ? '_blank' : undefined}
+                  rel={newTab ? 'noreferrer' : undefined}
+                  className={icon ? styles.iconLink : styles.textLink}
+                  aria-label={icon ? label : undefined}
+                  title={icon ? label : undefined}
+                >
+                  {icon ? <Image src={`/icons/profile/${icon}.svg`} alt="" width={16} height={16} /> : label}
+                </a>
+              ))}
             </nav>
           </div>
 
@@ -113,6 +257,16 @@ export default function ProfileScreen({ onEnterInteractive }: Props) {
                     </span>
                   ))}
                 </button>
+              </dd>
+            </div>
+
+            <div className={`${styles.row} ${styles.projectsRow}`}>
+              <dt>Projects</dt>
+              <dd>
+                <Link className={styles.projectsLink} href="/projects">
+                  See what I&apos;ve been working on :){' '}
+                  <span className={styles.projectsArrow} aria-hidden="true">→</span>
+                </Link>
               </dd>
             </div>
 
@@ -162,61 +316,69 @@ export default function ProfileScreen({ onEnterInteractive }: Props) {
       </div>
 
       <div ref={settingsRef} className={styles.lifeSettings}>
-        {settingsOpen && (
-          <div id="life-settings" className={styles.lifePanel} role="group" aria-label="Game of Life settings">
-            <div className={styles.lifePanelTitle}>game of life</div>
-
-            <fieldset className={styles.lifeSettingRow}>
-              <legend>cell size</legend>
-              <div className={styles.lifeChoices}>
-                {(['small', 'normal', 'large'] as const).map(option => (
-                  <button key={option} type="button" aria-pressed={cellSize === option} onClick={() => setCellSize(option)}>
-                    {option}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            <fieldset className={styles.lifeSettingRow}>
-              <legend>speed</legend>
-              <div className={styles.lifeChoices}>
-                {(['slow', 'normal', 'fast'] as const).map(option => (
-                  <button key={option} type="button" aria-pressed={speed === option} disabled={reducedMotion} onClick={() => setSpeed(option)}>
-                    {option}
-                  </button>
-                ))}
-              </div>
-              {reducedMotion && <p className={styles.lifeMotionNote}>motion is off in your device settings</p>}
-            </fieldset>
-
-            <fieldset className={styles.lifeSettingRow}>
-              <legend>glow</legend>
-              <div className={styles.lifeChoices}>
-                {(['low', 'normal', 'bright'] as const).map(option => (
-                  <button key={option} type="button" aria-pressed={glow === option} onClick={() => setGlow(option)}>
-                    {option}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-
-            <button className={styles.lifeNewPattern} type="button" onClick={() => setRefresh(value => value + 1)}>
-              new pattern
+        <div className={styles.lifeSurface} data-open={settingsOpen ? '' : undefined}>
+          <div className={styles.lifeHeader}>
+            <select
+              aria-label="Background" value={background} className={styles.lifeTitle}
+              disabled={!settingsOpen} onChange={event => setBackground(event.target.value)}
+            >
+              <option>Golden Dots</option>
+              <option>Game of Life</option>
+            </select>
+            <button
+              ref={settingsTriggerRef}
+              type="button"
+              className={styles.lifeSettingsTrigger}
+              aria-label={settingsOpen ? 'Close background settings' : 'Background settings'}
+              aria-controls="life-settings"
+              aria-expanded={settingsOpen}
+              title={settingsOpen ? 'Close settings' : 'Background settings'}
+              onClick={() => setSettingsOpen(open => !open)}
+            >
+              <span className={styles.lifeGridIcon} aria-hidden="true">
+                {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
+              </span>
+              <span className={styles.lifeCloseIcon} aria-hidden="true" />
             </button>
           </div>
-        )}
-        <button
-          type="button"
-          className={styles.lifeSettingsTrigger}
-          aria-label="Background settings"
-          aria-controls="life-settings"
-          aria-expanded={settingsOpen}
-          onClick={() => setSettingsOpen(open => !open)}
-        >
-          <span className={styles.lifeGridIcon} aria-hidden="true">
-            {Array.from({ length: 9 }, (_, index) => <span key={index} />)}
-          </span>
-        </button>
+          <div
+            id="life-settings"
+            className={styles.lifePanelClip}
+            role="group"
+            aria-label={`${background} settings`}
+            aria-hidden={!settingsOpen}
+            inert={!settingsOpen}
+          >
+            <div className={styles.lifePanelBody}>
+              <div className={styles.lifePanel}>
+                {dots && (
+                  <LifeSlider
+                    id="dot-density" label="Density" value={density} reducedMotion={reducedMotion}
+                    options={['Sparse', 'Normal', 'Dense']} onChange={setDensity}
+                  />
+                )}
+                <LifeSlider
+                  id="life-cell-size" label={dots ? 'Dot size' : 'Cell size'} value={cellSize} reducedMotion={reducedMotion}
+                  options={['Small', 'Normal', 'Large']} onChange={setCellSize}
+                />
+                <LifeSlider
+                  id="life-speed" label="Speed" value={speed} reducedMotion={reducedMotion}
+                  options={['Slow', 'Normal', 'Fast']} onChange={setSpeed}
+                  disabled={reducedMotion} describedBy={reducedMotion ? 'life-motion-note' : undefined}
+                />
+                {reducedMotion && <p id="life-motion-note" className={styles.lifeMotionNote}>Motion is off in your device settings.</p>}
+                <LifeSlider
+                  id="life-glow" label="Glow" value={glow} reducedMotion={reducedMotion}
+                  options={['Low', 'Normal', 'Bright']} onChange={setGlow}
+                />
+                <button className={styles.lifeShuffle} type="button" onClick={() => setRefresh(value => value + 1)}>
+                  <span aria-hidden="true">↻</span>
+                  Shuffle pattern
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <footer className={styles.footer}>

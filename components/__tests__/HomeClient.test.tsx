@@ -10,11 +10,11 @@ jest.mock('../OrbCharacter', () => function MockOrbCharacter() {
 })
 
 describe('HomeClient', () => {
-  it('moves from the profile to lumicode and returns with Escape', () => {
+  it('moves from the profile to lumicode and returns with Escape', async () => {
     render(<HomeClient />)
 
     fireEvent.click(screen.getByRole('button', { name: /Enter lumicode/i }))
-    expect(screen.getByText('Welcome to lumicode. Type /help to see available commands.')).toBeInTheDocument()
+    expect(await screen.findByText('Welcome to lumicode. Type /help to see available commands.')).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.getByRole('heading', { name: 'Hubert Xu' })).toBeInTheDocument()

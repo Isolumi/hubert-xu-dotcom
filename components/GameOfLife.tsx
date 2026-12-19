@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react'
 import { getPointerGlow, stepLife, type LifeGrid } from '@/lib/gameOfLife'
 
 const GLOW_RADIUS = 170
+const GLOW_RADIUS_SQUARED = GLOW_RADIUS * GLOW_RADIUS
+const BASE_CELL_COLOR = 'rgba(205, 218, 210, 0.1)'
 
 type Props = {
   cellSize: number
@@ -11,6 +13,8 @@ type Props = {
   glowStrength: number
   refresh: number
 }
+
+type Cell = { x: number, y: number, color: string }
 
 function createGrid(rows: number, columns: number): LifeGrid {
   return Array.from({ length: rows }, () =>
@@ -22,17 +26,15 @@ export default function GameOfLife({ cellSize, stepDelay, glowStrength, refresh 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const stepDelayRef = useRef(stepDelay)
   const glowStrengthRef = useRef(glowStrength)
-  const restartRef = useRef<() => void>(() => {})
-  const paintRef = useRef<() => void>(() => {})
+  const repaintRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     stepDelayRef.current = stepDelay
-    restartRef.current()
   }, [stepDelay])
 
   useEffect(() => {
     glowStrengthRef.current = glowStrength
-    paintRef.current()
+    repaintRef.current()
   }, [glowStrength])
 
   useEffect(() => {
@@ -41,29 +43,112 @@ export default function GameOfLife({ cellSize, stepDelay, glowStrength, refresh 
     if (!canvas || !context) return
 
     const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    let columns = 0
-    let rows = 0
+    const stable: Cell[] = []
+    const born: Cell[] = []
+    const dying: Cell[] = []
     let grid: LifeGrid = []
-    let pointer = { x: -999, y: -999 }
-    let intervalId: ReturnType<typeof setInterval> | undefined
+    let pendingPointer: PointerEvent | undefined
+    let pointerX = -999
+    let pointerY = -999
+    let frame: number | undefined
+    let lastTime = 0
+    let progress = 0
+    let repaintAll = true
 
-    const paint = () => {
-      context.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
-      for (let y = 0; y < rows; y += 1) {
-        for (let x = 0; x < columns; x += 1) {
-          if (grid[y][x] !== 1) continue
-          const cellX = x * cellSize
-          const cellY = y * cellSize
-          const distance = Math.hypot(pointer.x - cellX, pointer.y - cellY)
-          const glow = getPointerGlow(distance, GLOW_RADIUS)
-          const red = Math.round(205 - 70 * glow)
-          const green = Math.round(218 - 33 * glow)
-          const blue = Math.round(210 + 45 * glow)
-          const alpha = Math.min(1, 0.1 + 0.4 * glow * glowStrengthRef.current)
-          context.fillStyle = `rgba(${red}, ${green}, ${blue}, ${alpha})`
-          context.fillRect(cellX + 1, cellY + 1, cellSize - 2, cellSize - 2)
+    const cellColor = (x: number, y: number) => {
+      const dx = pointerX - x
+      const dy = pointerY - y
+      if (dx * dx + dy * dy >= GLOW_RADIUS_SQUARED) return BASE_CELL_COLOR
+
+      const glow = getPointerGlow(Math.hypot(dx, dy), GLOW_RADIUS)
+      const red = Math.round(205 - 70 * glow)
+      const green = Math.round(218 - 33 * glow)
+      const blue = Math.round(210 + 45 * glow)
+      const alpha = Math.min(1, 0.1 + 0.4 * glow * glowStrengthRef.current)
+      return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+    }
+
+    const prepareStep = () => {
+      const next = motionQuery?.matches ? grid : stepLife(grid)
+      stable.length = born.length = dying.length = 0
+      for (let row = 0; row < grid.length; row += 1) {
+        for (let col = 0; col < grid[row].length; col += 1) {
+          const alive = grid[row][col]
+          const willLive = next[row][col]
+          if (!alive && !willLive) continue
+          const x = col * cellSize
+          const y = row * cellSize
+          const cells = alive === willLive ? stable : alive ? dying : born
+          cells.push({ x, y, color: cellColor(x, y) })
         }
       }
+      grid = next
+    }
+
+    const drawCells = (cells: Cell[], visibility: number) => {
+      const scale = 0.8 + 0.2 * visibility
+      const size = (cellSize - 2) * scale
+      const inset = (cellSize - size) / 2
+      // Compensate for the smaller area so a swap doesn't dim the whole pattern.
+      context.globalAlpha = visibility / (scale * scale)
+      let fill = ''
+      for (const cell of cells) {
+        const { x, y } = cell
+        if (repaintAll) cell.color = cellColor(x, y)
+        else context.clearRect(x, y, cellSize, cellSize)
+        if (visibility === 0) continue
+        if (fill !== cell.color) {
+          context.fillStyle = cell.color
+          fill = cell.color
+        }
+        context.fillRect(x + inset, y + inset, size, size)
+      }
+    }
+
+    const paint = () => {
+      if (pendingPointer) {
+        const rect = canvas.getBoundingClientRect()
+        pointerX = pendingPointer.clientX - rect.left
+        pointerY = pendingPointer.clientY - rect.top
+        pendingPointer = undefined
+      }
+      if (repaintAll) {
+        context.clearRect(0, 0, canvas.width, canvas.height)
+        drawCells(stable, 1)
+      }
+      const t = Math.min(1, progress)
+      const eased = t * t * (3 - 2 * t)
+      drawCells(born, eased)
+      drawCells(dying, 1 - eased)
+      repaintAll = false
+    }
+
+    const animate = (time: number) => {
+      frame = undefined
+      const elapsed = Math.max(0, time - lastTime)
+      lastTime = time
+      progress += Math.min(1, elapsed / stepDelayRef.current)
+      paint()
+      if (!born.length && !dying.length) return
+      if (progress >= 1) {
+        prepareStep()
+        progress -= 1
+      }
+      if (born.length || dying.length) frame = requestAnimationFrame(animate)
+    }
+
+    const repaint = () => {
+      repaintAll = true
+      frame ??= requestAnimationFrame(animate)
+    }
+
+    const resetAnimation = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      prepareStep()
+      progress = 0
+      lastTime = performance.now()
+      repaintAll = true
+      animate(lastTime)
     }
 
     const resize = () => {
@@ -72,50 +157,27 @@ export default function GameOfLife({ cellSize, stepDelay, glowStrength, refresh 
       canvas.width = Math.max(1, Math.floor(rect.width * density))
       canvas.height = Math.max(1, Math.floor(rect.height * density))
       context.setTransform(density, 0, 0, density, 0, 0)
-      columns = Math.ceil(rect.width / cellSize)
-      rows = Math.ceil(rect.height / cellSize)
-      grid = createGrid(rows, columns)
-      paint()
+      grid = createGrid(Math.ceil(rect.height / cellSize), Math.ceil(rect.width / cellSize))
+      resetAnimation()
     }
 
     const updatePointer = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top }
-      paint()
+      pendingPointer = event
+      repaint()
     }
 
-    const stop = () => {
-      if (intervalId) clearInterval(intervalId)
-      intervalId = undefined
-    }
-
-    const start = () => {
-      stop()
-      if (motionQuery?.matches) return
-      intervalId = setInterval(() => {
-        grid = stepLife(grid)
-        paint()
-      }, stepDelayRef.current)
-    }
-
-    const updateMotion = () => start()
-
-    paintRef.current = paint
-    restartRef.current = start
-
+    repaintRef.current = repaint
     resize()
-    start()
     window.addEventListener('resize', resize)
     window.addEventListener('pointermove', updatePointer, { passive: true })
-    motionQuery?.addEventListener('change', updateMotion)
+    motionQuery?.addEventListener('change', resetAnimation)
 
     return () => {
-      stop()
-      paintRef.current = () => {}
-      restartRef.current = () => {}
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      repaintRef.current = () => {}
       window.removeEventListener('resize', resize)
       window.removeEventListener('pointermove', updatePointer)
-      motionQuery?.removeEventListener('change', updateMotion)
+      motionQuery?.removeEventListener('change', resetAnimation)
     }
   }, [cellSize, refresh])
 

@@ -23,6 +23,7 @@ function eyePath(points: Point2D[], target: Point2D) {
 
 const INITIAL_LEFT_PATH = eyePath(LEFT_EYE, BASE_GAZE)
 const INITIAL_RIGHT_PATH = eyePath(RIGHT_EYE, BASE_GAZE)
+const REST_THRESHOLD = 0.0001
 
 export default function OrbCharacter() {
   const svgRef = useRef<SVGSVGElement>(null)
@@ -42,13 +43,14 @@ export default function OrbCharacter() {
     let current = { ...BASE_GAZE }
     let goal = { ...BASE_GAZE }
     const velocity = { x: 0, y: 0 }
-    let animationFrame = 0
+    let animationFrame: number | undefined
     let blinkTimer = 0
     let blinkEndTimer = 0
     let hintTimer = 0
     let hintIsVisible = false
     let pointerDistance = 0
     let previousPointer: Point2D | null = null
+    let pendingPointer: Point2D | null = null
 
     const renderEyes = () => {
       leftEye.setAttribute('d', eyePath(LEFT_EYE, current))
@@ -56,13 +58,49 @@ export default function OrbCharacter() {
     }
 
     const draw = () => {
+      animationFrame = undefined
+      if (pendingPointer) {
+        const rect = svg.getBoundingClientRect()
+        if (rect.width > 0 && rect.height > 0) {
+          const x = (pendingPointer.x - (rect.left + rect.width / 2)) / (rect.width * 0.55)
+          const y = (pendingPointer.y - (rect.top + rect.height / 2)) / (rect.height * 0.55)
+          const distance = Math.max(1, Math.hypot(x, y))
+          goal = { x: x / distance * SURFACE_LIMIT, y: y / distance * SURFACE_LIMIT }
+        }
+        pendingPointer = null
+      }
+
+      if (reducedMotion || (
+        Math.abs(goal.x - current.x) < REST_THRESHOLD &&
+        Math.abs(goal.y - current.y) < REST_THRESHOLD &&
+        Math.abs(velocity.x) < REST_THRESHOLD &&
+        Math.abs(velocity.y) < REST_THRESHOLD
+      )) {
+        if (current.x !== goal.x || current.y !== goal.y) {
+          current = { ...goal }
+          renderEyes()
+        }
+        velocity.x = 0
+        velocity.y = 0
+        return
+      }
+
       for (const key of ['x', 'y'] as const) {
         velocity[key] += (goal[key] - current[key]) * 0.11
         velocity[key] *= 0.7
         current[key] += velocity[key]
       }
       renderEyes()
-      animationFrame = window.requestAnimationFrame(draw)
+      requestDraw()
+    }
+
+    const requestDraw = () => {
+      if (animationFrame === undefined) animationFrame = window.requestAnimationFrame(draw)
+    }
+
+    const cancelDraw = () => {
+      if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
+      animationFrame = undefined
     }
 
     const pointAt = (event: PointerEvent) => {
@@ -77,28 +115,14 @@ export default function OrbCharacter() {
         if (pointerDistance > 80) hint.classList.add('is-dismissed')
       }
 
-      const rect = svg.getBoundingClientRect()
-      let x = (event.clientX - (rect.left + rect.width / 2)) / (rect.width * 0.55)
-      let y = (event.clientY - (rect.top + rect.height / 2)) / (rect.height * 0.55)
-      const distance = Math.hypot(x, y)
-      if (distance > 1) {
-        x /= distance
-        y /= distance
-      }
-      goal = { x: x * SURFACE_LIMIT, y: y * SURFACE_LIMIT }
-
-      if (reducedMotion) {
-        current = { ...goal }
-        renderEyes()
-      }
+      pendingPointer = { x: event.clientX, y: event.clientY }
+      requestDraw()
     }
 
     const reset = () => {
+      pendingPointer = null
       goal = { ...BASE_GAZE }
-      if (reducedMotion) {
-        current = { ...goal }
-        renderEyes()
-      }
+      requestDraw()
     }
 
     const scheduleBlink = () => {
@@ -113,18 +137,13 @@ export default function OrbCharacter() {
 
     const updateMotion = () => {
       reducedMotion = motionQuery?.matches ?? false
-      window.cancelAnimationFrame(animationFrame)
+      cancelDraw()
       window.clearTimeout(blinkTimer)
       window.clearTimeout(blinkEndTimer)
       svg.classList.remove('is-blinking')
 
-      if (reducedMotion) {
-        current = { ...goal }
-        renderEyes()
-      } else {
-        animationFrame = window.requestAnimationFrame(draw)
-        scheduleBlink()
-      }
+      requestDraw()
+      scheduleBlink()
     }
 
     window.addEventListener('pointermove', pointAt, { passive: true })
@@ -138,7 +157,7 @@ export default function OrbCharacter() {
     updateMotion()
 
     return () => {
-      window.cancelAnimationFrame(animationFrame)
+      cancelDraw()
       window.clearTimeout(blinkTimer)
       window.clearTimeout(blinkEndTimer)
       window.clearTimeout(hintTimer)

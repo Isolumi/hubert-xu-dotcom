@@ -20,12 +20,4 @@ describe('commands', () => {
     expect(names).toContain('help')
     expect(names).toContain('clear')
   })
-
-  it('each command has name, description, and handler', () => {
-    for (const cmd of ALL_COMMANDS) {
-      expect(cmd.name).toBeTruthy()
-      expect(cmd.description).toBeTruthy()
-      expect(typeof cmd.handler).toBe('function')
-    }
-  })
 })

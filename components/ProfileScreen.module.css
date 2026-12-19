@@ -35,6 +35,86 @@
   min-width: 0;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .arrival {
+    --arrival-easing: cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  .arrival .profile > :global(.orb-wrap) {
+    animation: home-orb-reveal 225ms var(--arrival-easing) backwards;
+  }
+
+  .arrival :is(.identity h1, .links, .footer, .lifeSettings) {
+    animation: home-text-reveal 210ms var(--arrival-easing) var(--arrival-delay, 80ms) backwards;
+  }
+
+  .arrival .links {
+    --arrival-delay: 120ms;
+  }
+
+  .arrival .row {
+    --row-arrival-delay: calc(120ms + var(--row-order, 0) * 75ms);
+    animation: home-row-strip-reveal 160ms ease-out var(--row-arrival-delay) backwards;
+  }
+
+  .arrival .row:nth-child(2) {
+    --row-order: 1;
+  }
+
+  .arrival .row:nth-child(3) {
+    --row-order: 2;
+  }
+
+  .arrival .row:nth-child(4) {
+    --row-order: 3;
+  }
+
+  .arrival :is(.footer, .lifeSettings) {
+    --arrival-delay: 390ms;
+  }
+}
+
+@keyframes home-orb-reveal {
+  from {
+    opacity: 0.55;
+    scale: 0.99;
+  }
+
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+@keyframes home-text-reveal {
+  from {
+    opacity: 0;
+    translate: 0 3px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes home-row-strip-reveal {
+  /* The soft edge starts and ends just outside the row. */
+  from, to {
+    mask-image: linear-gradient(90deg, #000 calc(50% - 22px), transparent calc(50% + 22px));
+    mask-size: calc(200% + 52px) 100%;
+    mask-repeat: no-repeat;
+  }
+
+  from {
+    mask-position: right;
+  }
+
+  to {
+    mask-position: left;
+  }
+}
+
 .bio h1 {
   margin: 0;
   font-size: clamp(2rem, 4vw, 2.65rem);
@@ -71,6 +151,69 @@
   color: var(--text);
   font-weight: 510;
   text-align: right;
+}
+
+.projectsRow {
+  position: relative;
+}
+
+.projectsLink {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.projectsLink::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.projectsArrow {
+  display: inline-flex;
+  justify-content: flex-end;
+  inline-size: 1.3rem;
+  margin-inline-start: 0.15rem;
+  color: var(--accent);
+}
+
+.projectsRow:hover .projectsLink,
+.projectsLink:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .projectsArrow {
+    animation: projects-arrow-nudge 4s linear 700ms infinite;
+  }
+}
+
+/* Sampled from one damped curve. The two nudges settle within 720ms of the 4s cycle. */
+@keyframes projects-arrow-nudge {
+  0%, 9%, 18%, 100% { transform: translateX(0); }
+  0.475% { transform: translateX(0.15px); }
+  0.975% { transform: translateX(0.58px); }
+  1.448% { transform: translateX(1.17px); }
+  2.603% { transform: translateX(2.84px); }
+  3.173% { transform: translateX(3.5px); }
+  3.675% { transform: translateX(3.87px); }
+  4.178% { transform: translateX(4px); }
+  4.725% { transform: translateX(3.86px); }
+  5.325% { transform: translateX(3.41px); }
+  5.873% { transform: translateX(2.8px); }
+  7.148% { transform: translateX(1.17px); }
+  7.8% { transform: translateX(0.51px); }
+  8.4% { transform: translateX(0.13px); }
+  9.45% { transform: translateX(0.07px); }
+  9.975% { transform: translateX(0.29px); }
+  12.15% { transform: translateX(1.75px); }
+  12.675% { transform: translateX(1.94px); }
+  13.2% { transform: translateX(2px); }
+  13.725% { transform: translateX(1.93px); }
+  14.325% { transform: translateX(1.7px); }
+  16.8% { transform: translateX(0.25px); }
+  17.4% { transform: translateX(0.06px); }
 }
 
 .companyFan {
@@ -322,28 +465,55 @@
 }
 
 .links {
+  --target-size: 2rem;
+  --icon-size: 1rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem 1.2rem;
-  margin-top: 0.7rem;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+  margin-inline-start: calc((var(--icon-size) - var(--target-size)) / 2);
 }
 
 .links a {
-  color: #9aa39e;
-  font-size: 0.74rem;
-  text-decoration: none;
-  transition: color 160ms ease;
+  display: grid;
+  place-items: center;
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  border-radius: 0.3rem;
 }
 
-.links a:hover,
-.links a:focus-visible {
-  color: var(--accent);
+.iconLink {
+  width: var(--target-size);
+}
+
+.textLink {
+  padding-inline: 0.45rem;
+  color: #a3a3a3;
+  font-size: 0.75rem;
+  transition: color 150ms ease-out;
+}
+
+.textLink:is(:hover, :focus-visible) {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.links img {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  filter: invert(1);
+  opacity: 0.64;
+  transition: opacity 150ms ease-out;
+}
+
+.links a:is(:hover, :focus-visible) img {
+  opacity: 1;
 }
 
 .links a:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 0.2rem;
+  outline-offset: 2px;
 }
 
 .footer {
@@ -360,149 +530,324 @@
 }
 
 .lifeSettings {
+  --life-trigger-size: 2.75rem;
+  --life-panel-width: min(18rem, calc(100vw - 2rem));
   position: absolute;
   z-index: 3;
   bottom: 1.7rem;
   left: 1.7rem;
 }
 
-.lifeSettingsTrigger {
-  display: grid;
-  place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
-  padding: 0;
-  border: 1px solid rgba(135, 185, 255, 0.2);
-  border-radius: 0.7rem;
-  background: rgba(9, 14, 18, 0.82);
-  cursor: pointer;
-  transition: border-color 180ms ease, background 180ms ease;
+.lifeSurface {
+  width: var(--life-trigger-size);
+  contain: layout paint;
+  overflow: clip;
+  border-radius: 0.75rem;
+  background: #151515;
+  box-shadow: inset 0 0 0 1px #ffffff14;
 }
 
-.lifeSettingsTrigger:hover,
-.lifeSettingsTrigger[aria-expanded="true"] {
-  border-color: rgba(135, 185, 255, 0.5);
-  background: rgba(135, 185, 255, 0.11);
+.lifeSurface[data-open] {
+  width: var(--life-panel-width);
+  box-shadow: inset 0 0 0 1px #ffffff14, 0 0.65rem 2rem #0008;
+}
+
+.lifeSettingsTrigger {
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: grid;
+  place-items: center;
+  width: var(--life-trigger-size);
+  height: var(--life-trigger-size);
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  color: #999;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.lifeSettingsTrigger:is(:hover, :focus-visible) {
+  background-color: #ffffff0d;
+  color: #eee;
 }
 
 .lifeSettingsTrigger:focus-visible,
-.lifeChoices button:focus-visible,
-.lifeNewPattern:focus-visible {
+.lifeSlider:has(.lifeSliderThumb:focus-visible),
+.lifeShuffle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
+.lifeSettingsTrigger:focus-visible {
+  outline-offset: -3px;
+}
+
 .lifeGridIcon {
+  grid-area: 1 / 1;
   display: grid;
-  grid-template-columns: repeat(3, 0.24rem);
-  gap: 0.2rem;
+  grid-template-columns: repeat(3, 0.25rem);
+  gap: 0.125rem;
+  /* The glider has more lit cells along its lower and right edges. */
+  translate: -1px -2px;
 }
 
 .lifeGridIcon span {
-  width: 0.24rem;
-  height: 0.24rem;
-  border-radius: 0.07rem;
-  background: #6b829c;
+  height: 0.25rem;
+  border-radius: 1px;
 }
 
+/* A Conway glider. */
 .lifeGridIcon span:nth-child(2),
-.lifeGridIcon span:nth-child(5),
-.lifeGridIcon span:nth-child(8) {
-  background: var(--accent);
+.lifeGridIcon span:nth-child(6),
+.lifeGridIcon span:nth-child(n+7) {
+  background: currentColor;
+}
+
+.lifeHeader {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--life-trigger-size);
+}
+
+.lifeTitle {
+  height: var(--life-trigger-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color-scheme: dark;
+  cursor: pointer;
+  min-width: 0;
+  margin-inline: 0.9rem var(--life-trigger-size);
+  overflow: hidden;
+  white-space: nowrap;
+  color: #e8e8e8;
+  font-size: 0.875rem;
+  font-weight: 600;
+  opacity: 0;
+}
+
+.lifeSurface[data-open] .lifeGridIcon {
+  opacity: 0;
+}
+
+.lifeSurface[data-open] :is(.lifeTitle, .lifeCloseIcon) {
+  opacity: 1;
+}
+
+.lifeCloseIcon {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  opacity: 0;
+}
+
+.lifeCloseIcon::before,
+.lifeCloseIcon::after {
+  grid-area: 1 / 1;
+  width: 0.9rem;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  rotate: 45deg;
+  content: '';
+}
+
+.lifeCloseIcon::after {
+  rotate: -45deg;
+}
+
+.lifePanelClip {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+}
+
+.lifeSurface[data-open] .lifePanelClip {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.lifePanelBody {
+  min-height: 0;
+  overflow: clip;
+  opacity: 0;
+}
+
+.lifeSurface[data-open] .lifePanelBody {
+  opacity: 1;
 }
 
 .lifePanel {
-  position: absolute;
-  bottom: calc(100% + 0.65rem);
-  left: 0;
-  width: min(17rem, calc(100vw - 2rem));
-  padding: 1rem;
-  border: 1px solid rgba(135, 185, 255, 0.22);
-  border-radius: 0.85rem;
-  background: rgba(10, 14, 18, 0.97);
-  box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.48);
-  backdrop-filter: blur(14px);
+  width: var(--life-panel-width);
+  padding: 0.25rem 0.9rem 0.9rem;
 }
 
-.lifePanelTitle {
-  margin-bottom: 0.75rem;
-  color: #c6ddff;
-  font-size: 0.77rem;
-  font-weight: 620;
+@media (prefers-reduced-motion: no-preference) {
+  .lifeSurface {
+    transition: width 165ms cubic-bezier(0.2, 0.7, 0.35, 1);
+  }
+
+  .lifePanelClip {
+    transition: grid-template-rows 165ms cubic-bezier(0.2, 0.7, 0.35, 1);
+  }
+
+  .lifeTitle,
+  .lifeCloseIcon,
+  .lifeGridIcon,
+  .lifePanelBody {
+    transition: opacity 95ms ease-out;
+  }
 }
 
 .lifeSettingRow {
-  min-width: 0;
-  margin: 0 0 0.75rem;
-  padding: 0;
-  border: 0;
-}
-
-.lifeSettingRow legend {
-  margin-bottom: 0.35rem;
-  padding: 0;
-  color: var(--muted);
-  font-size: 0.68rem;
-}
-
-.lifeChoices {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.18rem;
-  padding: 0.18rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.52rem;
-  background: rgba(255, 255, 255, 0.025);
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  color: #aaa;
+  font-size: 0.75rem;
 }
 
-.lifeChoices button {
-  min-width: 0;
-  padding: 0.34rem 0.15rem;
-  border: 0;
-  border-radius: 0.36rem;
-  background: transparent;
-  color: #9daaa7;
-  font: 0.68rem/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+.lifeValue {
+  color: #e1e1e1;
+}
+
+.lifeSlider {
+  --life-thumb-width: 1.65rem;
+  --life-slider-inset: calc(var(--life-thumb-width) / 2 + 0.125rem);
+  grid-column: 1 / -1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 3rem;
+  margin-inline: var(--life-slider-inset);
+  border-radius: 0.45rem;
   cursor: pointer;
-  transition: background 160ms ease, color 160ms ease;
+  user-select: none;
+  touch-action: none;
 }
 
-.lifeChoices button:hover:not(:disabled) {
-  color: var(--text);
+.lifeSlider::before {
+  position: absolute;
+  inset: 0 calc(-1 * var(--life-slider-inset));
+  content: '';
 }
 
-.lifeChoices button[aria-pressed="true"] {
-  background: rgba(135, 185, 255, 0.15);
-  color: #d6e7ff;
+.lifeSliderTrack {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: 0.25rem;
+  background: #464646;
 }
 
-.lifeChoices button:disabled {
+.lifeSliderTicks {
+  position: absolute;
+  inset: 0 -2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.lifeSliderTicks i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #777;
+}
+
+.lifeSliderHandle {
+  position: absolute;
+  inset: 0;
+  transform: translateX(50%);
+  pointer-events: none;
+}
+
+.lifeSliderHandle::before {
+  position: absolute;
+  inset: 50% auto auto 0;
+  width: var(--life-thumb-width);
+  height: 1rem;
+  border-radius: 1rem;
+  translate: -50% -50%;
+  background: #e6e6e6;
+  content: '';
+}
+
+.lifeSliderThumb {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: 3rem;
+  cursor: grab;
+  opacity: 0;
+}
+
+.lifeSliderThumb::before {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: var(--life-thumb-width);
+  translate: -50% 0;
+  content: '';
+}
+
+.lifeSlider:not([data-disabled]):is(:active, :has(.lifeSliderThumb:hover)) .lifeSliderHandle::before {
+  background: #fff;
+}
+
+.lifeSlider:not([data-disabled]):active,
+.lifeSlider:not([data-disabled]):active .lifeSliderThumb {
+  cursor: grabbing;
+}
+
+.lifeSlider[data-disabled] {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: 0.5;
+}
+
+.lifeSlider[data-disabled] .lifeSliderThumb {
+  pointer-events: none;
 }
 
 .lifeMotionNote {
   margin: 0.4rem 0 0;
-  color: var(--muted);
-  font-size: 0.65rem;
+  color: #aaa;
+  font-size: 0.7rem;
 }
 
-.lifeNewPattern {
+.lifeShuffle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   width: 100%;
-  margin-top: 0.1rem;
-  padding: 0.48rem;
-  border: 1px solid rgba(135, 185, 255, 0.2);
-  border-radius: 0.52rem;
-  background: rgba(135, 185, 255, 0.06);
-  color: #b9d4ff;
-  font: 0.7rem/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
+  min-height: 2.75rem;
+  margin-top: 0.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid #343434;
+  border-radius: 0.5rem;
+  background: #202020;
+  color: #ddd;
+  font: 0.75rem/1.2 Inter, ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
-  transition: border-color 160ms ease, background 160ms ease;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 
-.lifeNewPattern:hover {
-  border-color: rgba(135, 185, 255, 0.45);
-  background: rgba(135, 185, 255, 0.11);
+.lifeShuffle span {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.lifeShuffle:is(:hover, :focus-visible) {
+  background-color: #292929;
+  color: #f0f0f0;
+}
+
+.lifeShuffle:active {
+  background-color: #333;
 }
 
 .footerPrompt {
@@ -687,6 +1032,11 @@
 }
 
 @media (hover: none), (pointer: coarse) {
+  .links {
+    --target-size: 2.75rem;
+    gap: 0;
+  }
+
   :global(.orb-hint) {
     display: none;
   }
@@ -726,10 +1076,6 @@
   .schoolLogo {
     width: 4.4rem;
   }
-
-  .links {
-    gap: 0.58rem 1rem;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -740,11 +1086,11 @@
   .schoolName,
   .schoolDetail,
   .hobbyWord,
-  .links a,
+  .textLink,
+  .links img,
   .enterButton,
   .lifeSettingsTrigger,
-  .lifeChoices button,
-  .lifeNewPattern,
+  .lifeShuffle,
   :global(.orb-body) {
     transition: none;
     animation: none;
